@@ -2,7 +2,7 @@
    Network-first with a cache fallback, so an online device always gets the
    newest index.html and an offline device still opens the app.
    Bump CACHE when you ship a new build. */
-const CACHE = 'mrps-v2-4';
+const CACHE = 'mrps-v2-6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './assets/fonts/cairo-arabic.woff2', './assets/fonts/cairo-latin.woff2'];
 
 self.addEventListener('install', (event) => {

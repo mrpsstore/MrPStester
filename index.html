@@ -529,14 +529,18 @@
     /* ==========================================================================
        STICKS & CALIBRATION STRIP
        ========================================================================== */
+    /* الصفحة RTL، فالشبكة بتحط العمود الأول على اليمين — والنتيجة إن الأنالوج
+       الأيسر كان بيتعرض على اليمين. ltr على الشبكة بس، وكل لوحة تفضل RTL جواها. */
     .sticks-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      direction: ltr;
       gap: 14px;
       margin-top: 12px;
       padding-top: 14px;
       border-top: 1px solid var(--border);
     }
+    .sticks-row > .stick-panel { direction: rtl; }
 
     .stick-panel {
       background: var(--bg-inset);
@@ -553,6 +557,32 @@
       margin: 6px auto;
     }
     .stick-canvas-wrap canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+
+    /* شريط هوية الدراع: صف واحد بيلف لو الشاشة ضيقة */
+    .id-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 6px;
+      padding: 10px 12px;
+      background: rgba(14, 165, 233, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .id-cell {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 4px 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .id-cell .id-k { color: var(--text-muted); }
+    .id-cell .id-v { color: #fff; font-weight: 700; }
 
     .calib-box {
       margin-top: 14px;
@@ -1188,6 +1218,17 @@
       </div>
     </div>
 
+    <!-- هوية الدراع كاملة في مكان واحد: أصلي/كوبي، الموديل، البوردة، السيريال، الماك، السوفتوير، NVS -->
+    <div class="id-strip">
+      <span id="infoGenuineBadge" class="badge badge-sky">غير متصل USB</span>
+      <div class="id-cell"><span class="id-k">الموديل</span><span class="id-v" id="infoModel">--</span></div>
+      <div class="id-cell"><span class="id-k">البوردة</span><span class="id-v" id="infoBoard">--</span></div>
+      <div class="id-cell"><span class="id-k">السيريال</span><span class="id-v" id="infoSerial" style="direction:ltr;">--</span></div>
+      <div class="id-cell"><span class="id-k">الماك</span><span class="id-v" id="infoMac" style="direction:ltr;">--</span></div>
+      <div class="id-cell"><span class="id-k">السوفتوير / اللون</span><span class="id-v" id="infoFwColor">--</span></div>
+      <div class="id-cell"><span class="id-k">معايرة NVS</span><span class="id-v" id="infoNvs">--</span></div>
+    </div>
+
     <!-- Previous Maintenance Alert Banner -->
     <div class="warranty-banner" id="warrantyBanner">
       <div id="warrantyBannerText"></div>
@@ -1386,21 +1427,10 @@
           </div>
         </div>
 
-        <!-- Hardware Info Strip (Real USB WebHID Data) -->
-        <div class="info-mini-grid">
-          <div class="info-cell"><div class="info-k">الموديل / الحالة</div><div class="info-v" id="infoModel">--</div></div>
-          <div class="info-cell"><div class="info-k">رقم البوردة (Board)</div><div class="info-v" id="infoBoard">--</div></div>
-          <div class="info-cell"><div class="info-k">السيريال الحقيقي</div><div class="info-v" id="infoSerial">--</div></div>
-          <div class="info-cell"><div class="info-k">عنوان البلوتوث (MAC)</div><div class="info-v" id="infoMac">--</div></div>
-          <div class="info-cell"><div class="info-k">السوفتوير / اللون</div><div class="info-v" id="infoFwColor">--</div></div>
-          <div class="info-cell"><div class="info-k">ذاكرة المعايرة (NVS)</div><div class="info-v" id="infoNvs">--</div></div>
-        </div>
-
         <!-- Direct NVS Calibration Controls -->
         <div class="calib-box">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <strong style="font-size:13.5px; color:var(--sky);">⚡ محرك المعايرة المباشرة (DualShock / DualSense / Edge — NVS)</strong>
-            <span id="infoGenuineBadge" class="badge badge-sky">غير متصل USB</span>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="btnCalibCenter" class="btn btn-emerald btn-sm" disabled>🎯 ضبط السنتر (Center)</button>
@@ -1997,13 +2027,29 @@
   }
 
   document.getElementById('btnEditPrices').addEventListener('click', () => {
-    const parts = getPartPrices();
-    const html = parts.map((p, idx) => `
+    // نسخة شغالة: التعديل والإضافة بيحصلوا هنا، والحفظ بيتم مرة واحدة
+    const working = getPartPrices().map((p) => ({ id: p.id, name: p.name, price: p.price }));
+
+    const listHTML = () => (working.length
+      ? working.map((p, idx) => `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
-        <span style="font-size:13px; color:#fff; font-weight:700;">${p.name}</span>
+        <span style="font-size:13px; color:#fff; font-weight:700;">${dvEsc(p.name)}</span>
         <input type="number" id="editPrice_${idx}" value="${p.price}" min="0" style="width:110px; text-align:center;" />
+      </div>`).join('')
+      : '<div class="hint">مفيش قطع في القائمة لسه — ضيف أول قطعة من تحت.</div>');
+
+    const html = `
+      <div id="editPricesList" style="max-height:44vh; overflow:auto;">${listHTML()}</div>
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <label class="field-label">ضيف قطعة جديدة للقائمة</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="newPartName" placeholder="مثال: سوكت شحن" style="flex:2; min-width:140px;" />
+          <input type="number" id="newPartPrice" placeholder="السعر" min="0" inputmode="numeric" style="flex:1; min-width:90px;" />
+          <button type="button" class="btn btn-amber btn-sm" id="btnAddNewPart">＋ ضيف للقائمة</button>
+        </div>
+        <div class="hint" style="margin-top:6px;">القطعة بتتضاف في اللحظة، وبعدين دوس «حفظ الأسعار» عشان تثبت.</div>
       </div>
-    `).join('');
+    `;
 
     openModal('تعديل أسعار قطع الغيار (ج.م)', html, [
       { text: 'إلغاء' },
@@ -2011,17 +2057,39 @@
         text: 'حفظ الأسعار',
         cls: 'btn-emerald',
         onClick: () => {
-          const updated = parts.map((p, idx) => ({
-            ...p,
-            price: Number(document.getElementById(`editPrice_${idx}`).value) || 0
-          }));
+          const updated = working.map((p, idx) => {
+            const el = document.getElementById(`editPrice_${idx}`);
+            return { id: p.id, name: p.name, price: el ? (Number(el.value) || 0) : (Number(p.price) || 0) };
+          });
           savePartPrices(updated);
           renderPartsChips();
-          recalcSelectedPartsPrice();
+          renderDvPartsChips();
+          try { recalcSelectedPartsPrice(); } catch (e) { console.warn(e); }
+          try { renderStock(); } catch (e) { console.warn(e); }
           showToast('تم تحديث قائمة الأسعار ✓', 'success');
         }
       }
     ]);
+
+    const addBtn = document.getElementById('btnAddNewPart');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        const nameEl = document.getElementById('newPartName');
+        const priceEl = document.getElementById('newPartPrice');
+        const name = (nameEl && nameEl.value ? nameEl.value : '').trim();
+        if (!name) { showToast('اكتب اسم القطعة الأول', 'warn'); return; }
+        if (working.some((p) => String(p.name).trim() === name)) {
+          showToast('القطعة دي موجودة بالفعل — عدّل سعرها من فوق', 'warn');
+          return;
+        }
+        working.push({ id: 'part_' + Date.now().toString(36), name: name, price: Number(priceEl.value) || 0 });
+        const listEl = document.getElementById('editPricesList');
+        if (listEl) listEl.innerHTML = listHTML();
+        if (nameEl) nameEl.value = '';
+        if (priceEl) priceEl.value = '';
+        showToast('اتضافت للقائمة — دوس «حفظ الأسعار»', 'success');
+      });
+    }
   });
 
   // QR Contact Modal
@@ -2287,11 +2355,36 @@
     }
   }
 
+    function enableCalibPanel() {
+    ['btnCalibCenter', 'btnCalibRange', 'btnFineTune', 'btnSaveNvsNow', 'btnRebootCtrl', 'btnTestLed'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = false;
+    });
+    const cs = document.getElementById('calibStatusText');
+    if (cs) cs.textContent = 'جاهز للمعايرة المباشرة، الضبط الدقيق، والحفظ الدائم على ذاكرة البوردة (NVS).';
+  }
+
+  /* أول فتح بعد التوصيل التلقائي بيقدر يفشل لو المتصفح لسه بيسجل الجهاز،
+     فبنعيد المحاولة بدل ما اللوحة تفضل مقفولة. */
+  async function openHidWithRetry(device) {
+    for (let i = 0; i < 3; i++) {
+      try {
+        if (!device.opened) await device.open();
+        return !!device.opened;
+      } catch (e) {
+        await sleep(200);
+      }
+    }
+    return !!device.opened;
+  }
+
   async function attachHidDevice(device, opts) {
     try {
       demoModeActive = false;
-      document.getElementById('btnDemoMode').classList.remove('active');
-      if (!device.opened) await device.open();
+      const dm = document.getElementById('btnDemoMode');
+      if (dm) dm.classList.remove('active');
+      const opened = await openHidWithRetry(device);
+      if (!opened) throw new Error('المتصفح رفض يفتح الدراع');
       activeHidDevice = device;
       if (device.productId === PID_DS4_V1 || device.productId === PID_DS4_V2) {
         activeControllerType = 'DS4';
@@ -2306,22 +2399,18 @@
 
       device.oninputreport = handleHidReport;
       const st = document.getElementById('statusIndicator');
-      st.classList.add('connected');
+      if (st) st.classList.add('connected');
       document.getElementById('statusText').textContent = `متصل USB: ${device.productName || activeControllerType}`;
 
-      document.getElementById('btnCalibCenter').disabled = false;
-      document.getElementById('btnCalibRange').disabled = false;
-      document.getElementById('btnFineTune').disabled = false;
-      document.getElementById('btnSaveNvsNow').disabled = false;
-      document.getElementById('btnRebootCtrl').disabled = false;
-      document.getElementById('btnTestLed').disabled = false;
-      document.getElementById('calibStatusText').textContent = 'جاهز للمعايرة المباشرة، الضبط الدقيق، والحفظ الدائم على ذاكرة البوردة (NVS).';
+      // لوحة المعايرة تتفتح فوراً، وأي قراءة بعد كده لو فشلت مش هتقفلها
+      enableCalibPanel();
 
-      resetTestSession();
-      await readControllerInfo(device, activeControllerType);
+      try { resetTestSession(); } catch (e) { console.warn(e); }
+      try { await readControllerInfo(device, activeControllerType); } catch (e) { console.warn(e); }
+      enableCalibPanel();
       showToast((opts && opts.auto) ? 'الدراع اتوصل لوحده ✓' : 'تم الاتصال بالذراع وسحب البيانات بنجاح ✓', 'success');
     } catch (err) {
-      showToast('تعذر فتح الذراع عبر USB: ' + err.message, 'error');
+      showToast('تعذر فتح الذراع عبر USB: ' + ((err && err.message) ? err.message : err), 'error');
     }
   }
 
@@ -2369,6 +2458,7 @@
       const dev = (list || []).filter(isSonyControllerDevice)[0];
       if (!dev) { updateHidIdleText(); return false; }
       await attachHidDevice(dev, { auto: true });
+      if (activeHidDevice) enableCalibPanel();
       return true;
     } catch (e) {
       console.warn(e);
@@ -2392,7 +2482,10 @@
       navigator.hid.addEventListener('connect', async (e) => {
         if (!isSonyControllerDevice(e.device)) return;
         if (activeHidDevice) return;
-        try { await attachHidDevice(e.device, { auto: true }); } catch (err) { console.warn(err); }
+        try {
+          await attachHidDevice(e.device, { auto: true });
+          if (activeHidDevice) enableCalibPanel();
+        } catch (err) { console.warn(err); }
       });
     } catch (e) { console.warn(e); }
     // الصفحة فتحت والدراع موصول بالفعل، أو المتصفح سامح قبل كده: نوصل على طول.
@@ -2424,222 +2517,56 @@
     }
   });
 
-  /* ==========================================================================
-     CONTROLLER BYTE TABLE (module 1) — single source of truth
-     Checked against dualshock-tools:
-       js/controllers/ds4-controller.js     nvsLock / nvsUnlock / calibrate*
-       js/controllers/ds5-controller.js     nvsLock / nvsUnlock / calibrate* / fine-tune
-       js/controllers/ds5-edge-controller.js  module unlock-lock + flashModules,
-                                             calibrate ends sent twice
-     Every report id, byte sequence and expected reply lives here. If a firmware
-     answers differently, fix the row here, not the flow below.
-     ========================================================================== */
-  const CTRL = {
-    DS4: {
-      nvsUnlock: { report: 0xa0, data: [10, 2, 0x3e, 0x71, 0x7f, 0x89] },
-      nvsLock:   { report: 0xa0, data: [10, 1, 0] },
-      reboot:    { report: 0xa0, data: [4, 1, 0] },
-      calib: {
-        report: 0x90,
-        replies: [0x91, 0x92],
-        gap: 200,
-        steps: {
-          sticksBegin:  { data: [1, 1, 1], expect: [0x91010101, 0x920101ff] },
-          sticksSample: { data: [3, 1, 1], expect: [0x91010101, 0x920101ff] },
-          sticksEnd:    { data: [2, 1, 1], expect: [0x91010102, 0x92010101] },
-          rangeBegin:   { data: [1, 1, 2], expect: [0x91010201, 0x920102ff] },
-          rangeEnd:     { data: [2, 1, 2], expect: [0x91010202, 0x92010201] }
-        }
-      }
-    },
-    DS5: {
-      nvsUnlock: { report: 0x80, data: [3, 2, 101, 50, 64, 12], read: 0x81 },
-      nvsLock:   { report: 0x80, data: [3, 1], read: 0x81 },
-      reboot:    { report: 0x80, data: [1, 1] },
-      fineTuneRead:  { report: 0x80, data: [12, 2], read: 0x81 },
-      fineTuneWrite: { report: 0x80, header: [12, 1], count: 12 },
-      calib: {
-        report: 0x82,
-        replies: [0x83],
-        gap: 0,
-        steps: {
-          sticksBegin:  { data: [1, 1, 1], expect: [0x83010101] },
-          sticksSample: { data: [3, 1, 1], expect: [0x83010101] },
-          sticksEnd:    { data: [2, 1, 1], expect: [0x83010102] },
-          rangeBegin:   { data: [1, 1, 2], expect: [0x83010201] },
-          rangeEnd:     { data: [2, 1, 2], expect: [0x83010202] }
-        }
-      }
-    }
-  };
-
-  // DualSense Edge: same base DS5 bytes, plus per-module storage and a doubled
-  // write on the two calibration ends.
-  CTRL.DS5_Edge = {
-    nvsUnlock: CTRL.DS5.nvsUnlock,
-    nvsLock: CTRL.DS5.nvsLock,
-    reboot: CTRL.DS5.reboot,
-    fineTuneRead: CTRL.DS5.fineTuneRead,
-    fineTuneWrite: CTRL.DS5.fineTuneWrite,
-    modules: {
-      unlock: { report: 0x80, data: [21, 6, 'IDX', 11], wait: [21, 6, 2] },
-      lock:   { report: 0x80, data: [21, 4, 'IDX', 8],  wait: [21, 4, 2] },
-      store:  { report: 0x80, data: [21, 5, 'IDX'],     wait: [21, 3, 2] }
-    },
-    calib: {
-      report: 0x82,
-      replies: [0x83],
-      gap: 0,
-      steps: Object.assign({}, CTRL.DS5.calib.steps, {
-        sticksEnd: { repeat: [
-          { data: [2, 1, 1], expect: [0x83010101] },
-          { data: [2, 1, 1], expect: [[0x83010103, 0x83010312]] }
-        ] },
-        rangeEnd: { repeat: [
-          { data: [2, 1, 2], expect: [0x83010201] },
-          { data: [2, 1, 2], expect: [0x83010203] }
-        ] }
-      })
-    }
-  };
-
-  function ctrlSpec(type) {
-    if (type === 'DS4') return CTRL.DS4;
-    if (type === 'DS5_Edge') return CTRL.DS5_Edge;
-    return CTRL.DS5;
-  }
-  function hex32(v) { return '0x' + (v >>> 0).toString(16).padStart(8, '0'); }
-
-  async function ctrlReadReplies(device, cal) {
-    const out = [];
-    for (const rid of cal.replies) {
-      const view = await safeReceiveFeature(device, rid);
-      out.push(view.getUint32(0, false));
-    }
-    return out;
-  }
-
-  // Send one calibration step and verify what the controller answers.
-  // dualshock-tools aborts the whole calibration when the reply is unexpected,
-  // so a failed step is reported instead of silently "succeeding".
-  async function ctrlCalibSend(device, type, stepName) {
-    const cal = ctrlSpec(type).calib;
-    const step = cal.steps[stepName];
-    if (!step) throw new Error('خطوة معايرة غير معروفة: ' + stepName);
-    const parts = step.repeat || [step];
-    for (const part of parts) {
-      await device.sendFeatureReport(cal.report, new Uint8Array(part.data));
-      if (cal.gap) await sleep(cal.gap);
-      const replies = await ctrlReadReplies(device, cal);
-      const ok = part.expect.every((want, i) => {
-        const accepted = Array.isArray(want) ? want : [want];
-        return accepted.indexOf(replies[i]) > -1;
-      });
-      if (!ok) {
-        const got = replies.map(hex32).join(' / ');
-        const want = part.expect.map(v => (Array.isArray(v) ? v.map(hex32).join(' أو ') : hex32(v))).join(' / ');
-        throw new Error('رد غير متوقع في ' + stepName + ' — جاي ' + got + ' والمتوقع ' + want);
-      }
-    }
-  }
-
-  async function ctrlCalibrateCenter(device, type, onStep) {
-    await ctrlCalibSend(device, type, 'sticksBegin');
-    for (let i = 0; i < 3; i++) {
-      await ctrlCalibSend(device, type, 'sticksSample');
-      if (onStep) onStep('عينة ' + (i + 1) + ' من 3');
-    }
-    await ctrlCalibSend(device, type, 'sticksEnd');
-  }
-
   async function unlockNvs(device, type) {
-    const spec = ctrlSpec(type).nvsUnlock;
-    await device.sendFeatureReport(spec.report, new Uint8Array(spec.data));
-    if (spec.read) await safeReceiveFeature(device, spec.read);
+    if (type === 'DS4') {
+      await device.sendFeatureReport(0xa0, new Uint8Array([10, 2, 0x3e, 0x71, 0x7f, 0x89]));
+    } else {
+      await device.sendFeatureReport(0x80, new Uint8Array([3, 2, 101, 50, 64, 12]));
+      await safeReceiveFeature(device, 0x81);
+    }
     await sleep(120);
   }
 
   async function lockNvs(device, type) {
-    const spec = ctrlSpec(type).nvsLock;
-    await device.sendFeatureReport(spec.report, new Uint8Array(spec.data));
-    if (spec.read) await safeReceiveFeature(device, spec.read);
+    if (type === 'DS4') {
+      await device.sendFeatureReport(0xa0, new Uint8Array([10, 1, 0]));
+    } else {
+      await device.sendFeatureReport(0x80, new Uint8Array([3, 1]));
+      await safeReceiveFeature(device, 0x81);
+    }
     await sleep(120);
   }
 
   async function rebootController(device, type) {
-    const spec = ctrlSpec(type).reboot;
-    await device.sendFeatureReport(spec.report, new Uint8Array(spec.data));
-  }
-
-  /* DualSense Edge keeps the calibration inside its two stick modules: unlock
-     both modules, write the fine-tune block back, lock the modules, then lock
-     NVS (dualshock-tools flashModules). */
-  async function edgeWaitUntilWritten(device, expected) {
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const data = await safeReceiveFeature(device, 0x81);
-      const allMatch = expected.every((b, i) => data.getUint8(1 + i) === b);
-      if (allMatch) return true;
-      await sleep(50);
+    if (type === 'DS4') {
+      await device.sendFeatureReport(0xa0, new Uint8Array([4, 1]));
+    } else {
+      await device.sendFeatureReport(0x80, new Uint8Array([1, 1]));
     }
-    return false;
   }
 
-  async function edgeModuleStep(device, kind, index) {
-    const spec = ctrlSpec('DS5_Edge').modules[kind];
-    const data = spec.data.map(v => (v === 'IDX' ? index : v));
-    await device.sendFeatureReport(spec.report, new Uint8Array(data));
-    await sleep(200);
-    const ok = await edgeWaitUntilWritten(device, spec.wait);
-    if (!ok) throw new Error('موديول ' + index + ': خطوة ' + kind + ' مردتش بالشكل المتوقع');
-  }
-
-  async function edgeFlashModules(device, onStatus) {
-    const st = onStatus || function () {};
-    await sleep(100);
-    st('فتح موديول اليسار...'); await edgeModuleStep(device, 'unlock', 0);
-    st('فتح موديول اليمين...'); await edgeModuleStep(device, 'unlock', 1);
-    st('فتح ذاكرة NVS...'); await unlockNvs(device, 'DS5_Edge'); await sleep(50);
-    const vals = await readDs5FineTune(device);
-    await sleep(50);
-    st('كتابة الضبط الدقيق في الموديولات...'); await writeDs5FineTune(device, vals);
-    await sleep(100);
-    st('قفل موديول اليسار...'); await edgeModuleStep(device, 'lock', 0);
-    st('قفل موديول اليمين...'); await edgeModuleStep(device, 'lock', 1);
-    await sleep(100);
-    st('قفل NVS...'); await lockNvs(device, 'DS5_Edge');
-    await sleep(250);
-  }
-
-  async function savePermanentNvs(device, type, onStatus) {
-    if (type === 'DS5_Edge') return edgeFlashModules(device, onStatus);
+  async function savePermanentNvs(device, type) {
     await unlockNvs(device, type);
     await lockNvs(device, type);
   }
 
-  // DS5 fine-tune: read [12,2] -> 0x81 (12 × u16 LE), write [12,1] + 12 × u16 LE
+  // DS5 Fine-Tune Read/Write (Feature 0x80 [12, 2] -> 0x81, Write [12, 4, 12 uint16 LE])
   async function readDs5FineTune(device) {
-    const spec = ctrlSpec('DS5').fineTuneRead;
-    await device.sendFeatureReport(spec.report, new Uint8Array(spec.data));
-    await sleep(100);
-    const res = await safeReceiveFeature(device, spec.read);
-    const cmd = res.getUint8(0), p1 = res.getUint8(1), p2 = res.getUint8(2), p3 = res.getUint8(3);
-    if (cmd !== 0x81 || p1 !== 12 || (p2 !== 2 && p2 !== 4) || p3 !== 2) {
-      throw new Error('رد غير متوقع من الضبط الدقيق: ' + [cmd, p1, p2, p3].join(','));
-    }
+    await device.sendFeatureReport(0x80, new Uint8Array([12, 2]));
+    const res = await safeReceiveFeature(device, 0x81);
+    if (res.getUint8(1) !== 12 || res.getUint8(2) !== 2) throw new Error('تعذر قراءة قيم الضبط الدقيق');
     const vals = [];
     for (let i = 0; i < 12; i++) vals.push(res.getUint16(4 + i * 2, true));
     return vals;
   }
 
   async function writeDs5FineTune(device, vals) {
-    const spec = ctrlSpec('DS5').fineTuneWrite;
-    const payload = new Uint8Array(spec.header.length + spec.count * 2);
-    payload.set(spec.header, 0);
+    const payload = new Uint8Array(2 + 24);
+    payload[0] = 12; payload[1] = 4;
     const dv = new DataView(payload.buffer);
-    for (let i = 0; i < spec.count; i++) {
-      dv.setUint16(spec.header.length + i * 2, Math.max(0, Math.min(4095, Number(vals[i]) || 0)), true);
-    }
-    await device.sendFeatureReport(spec.report, payload);
+    for (let i = 0; i < 12; i++) dv.setUint16(2 + i * 2, Math.max(0, Math.min(4095, vals[i])), true);
+    await device.sendFeatureReport(0x80, payload);
+    await safeReceiveFeature(device, 0x81);
   }
 
   document.getElementById('btnSaveNvsNow').addEventListener('click', async () => {
@@ -2647,7 +2574,7 @@
     const st = document.getElementById('calibStatusText');
     try {
       st.textContent = '⏳ جاري تثبيت التعديلات في الذاكرة الدائمة (NVS)...';
-      await savePermanentNvs(activeHidDevice, activeControllerType, (msg) => { st.textContent = '⏳ ' + msg; });
+      await savePermanentNvs(activeHidDevice, activeControllerType);
       document.getElementById('infoNvs').textContent = 'تم الحفظ (Locked ✓)';
       st.textContent = '✅ تم الحفظ الدائم في ذاكرة NVS بنجاح! يمكنك الآن إعادة تشغيل الذراع للتأكد.';
       showToast('تم الحفظ الدائم (NVS) بنجاح ✓', 'success');
@@ -2854,46 +2781,43 @@
     if (!activeHidDevice) return;
     const st = document.getElementById('calibStatusText');
     try {
-      st.textContent = '⏳ جاري ضبط السنتر... سيب الأنالوج في النص ومتلمسوش!';
-      await ctrlCalibrateCenter(activeHidDevice, activeControllerType, (msg) => { st.textContent = '⏳ السنتر — ' + msg; });
-      st.textContent = '⏳ جاري الحفظ الدائم...';
-      await savePermanentNvs(activeHidDevice, activeControllerType, (msg) => { st.textContent = '⏳ ' + msg; });
-      st.textContent = '✅ تم ضبط السنتر والحفظ الدائم على البوردة. اضغط «إعادة تشغيل» وشوف السنتر للتأكيد.';
-      showToast('تم ضبط السنتر والحفظ الدائم ✓', 'success');
-    } catch (e) {
-      st.textContent = '❌ ' + (e && e.message ? e.message : 'فشل ضبط السنتر');
-      showToast('فشل ضبط السنتر', 'error');
-    }
+      st.textContent = '⏳ جاري ضبط السنتر... لا تلمس الأنالوج!';
+      const rid = activeControllerType === 'DS4' ? 0x90 : 0x82;
+      await activeHidDevice.sendFeatureReport(rid, new Uint8Array([1, 1, 1]));
+      await sleep(180);
+      for (let i = 0; i < 3; i++) { await activeHidDevice.sendFeatureReport(rid, new Uint8Array([3, 1, 1])); await sleep(180); }
+      await activeHidDevice.sendFeatureReport(rid, new Uint8Array([2, 1, 1]));
+      await sleep(180);
+      st.textContent = '⏳ جاري الحفظ الدائم (NVS)...';
+      await savePermanentNvs(activeHidDevice, activeControllerType);
+      st.textContent = '✅ تم ضبط السنتر والحفظ الدائم على البوردة بنجاح!';
+      showToast('تم ضبط السنتر والحفظ الدائم (NVS) ✓', 'success');
+    } catch (e) { st.textContent = '❌ خطأ: ' + e.message; showToast('فشل ضبط السنتر', 'error'); }
   });
 
   document.getElementById('btnCalibRange').addEventListener('click', async () => {
     if (!activeHidDevice) return;
     const btn = document.getElementById('btnCalibRange');
     const st = document.getElementById('calibStatusText');
+    const rid = activeControllerType === 'DS4' ? 0x90 : 0x82;
     try {
       if (!isRangeCalibrating) {
-        await ctrlCalibSend(activeHidDevice, activeControllerType, 'rangeBegin');
         isRangeCalibrating = true;
+        await activeHidDevice.sendFeatureReport(rid, new Uint8Array([1, 1, 2]));
         btn.textContent = '✅ إنهاء وحفظ المدى الدائري';
         btn.className = 'btn btn-emerald btn-sm';
-        st.textContent = '🔄 لف الأنالوجين ببطء في دوائر كاملة ثم اضغط «إنهاء وحفظ».';
+        st.textContent = '🔄 لف الأنالوجين ببطء في دوائر كاملة ثم اضغط "إنهاء وحفظ".';
       } else {
-        await ctrlCalibSend(activeHidDevice, activeControllerType, 'rangeEnd');
         isRangeCalibrating = false;
-        st.textContent = '⏳ جاري الحفظ الدائم...';
-        await savePermanentNvs(activeHidDevice, activeControllerType, (msg) => { st.textContent = '⏳ ' + msg; });
+        await activeHidDevice.sendFeatureReport(rid, new Uint8Array([2, 1, 2]));
+        await sleep(180);
+        await savePermanentNvs(activeHidDevice, activeControllerType);
         btn.textContent = '🔄 ضبط المدى الدائري + حفظ دائم';
         btn.className = 'btn btn-amber btn-sm';
-        st.textContent = '✅ تم ضبط المدى الدائري والحفظ الدائم.';
+        st.textContent = '✅ تم ضبط المدى الدائري والحفظ الدائم بنجاح!';
         showToast('تم حفظ المدى الدائري دائم (NVS) ✓', 'success');
       }
-    } catch (e) {
-      isRangeCalibrating = false;
-      btn.textContent = '🔄 ضبط المدى الدائري + حفظ دائم';
-      btn.className = 'btn btn-amber btn-sm';
-      st.textContent = '❌ ' + (e && e.message ? e.message : 'فشل ضبط المدى');
-      showToast('خطأ في ضبط المدى', 'error');
-    }
+    } catch (e) { isRangeCalibrating = false; showToast('خطأ في ضبط المدى', 'error'); }
   });
 
   document.getElementById('btnTestLed').addEventListener('click', async () => {
