@@ -1,0 +1,204 @@
+{
+  "version": 2,
+  "note": "النسخة العامة مش فيها صور بوردات. نزّل صور البورد من موضوع Acidmods (شغل RDC) وارفعها من التطبيق. نقاط القياس الجاهزة في pins وبتظهر على الصورة اللي ترفعها.",
+  "credit": {
+    "text": "صور البوردات من RDC (The CGnome Project) — منشورة على Acidmods، موضوع 44714",
+    "url": "https://acidmods.com/forum/index.php?topic=44714.0",
+    "note": "الصور مش من تصوير صاحب المحل، وبتشحن مع المشروع بcredit واضح."
+  },
+  "boards": {
+    "BDM-010": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {}
+    },
+    "BDM-020": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {}
+    },
+    "BDM-030": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {}
+    },
+    "BDM-040": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {}
+    },
+    "BWL-010": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {
+        "1": [
+          {
+            "x": 90.72,
+            "y": 24.87,
+            "label": "TP1 · GND",
+            "val": ""
+          },
+          {
+            "x": 77.99,
+            "y": 11.92,
+            "label": "TP2 · WP",
+            "val": ""
+          },
+          {
+            "x": 69.39,
+            "y": 10.56,
+            "label": "TP3 · 1.8VE",
+            "val": ""
+          },
+          {
+            "x": 47.6,
+            "y": 73.71,
+            "label": "TP4 · 1.8V",
+            "val": ""
+          },
+          {
+            "x": 47.41,
+            "y": 62.41,
+            "label": "TP5 · FDBK",
+            "val": ""
+          },
+          {
+            "x": 47.97,
+            "y": 20.46,
+            "label": "TP6 · 1.8V",
+            "val": ""
+          },
+          {
+            "x": 43.2,
+            "y": 8.19,
+            "label": "TP7 · SDA",
+            "val": ""
+          },
+          {
+            "x": 34.83,
+            "y": 12.51,
+            "label": "TP8 · SCL",
+            "val": ""
+          },
+          {
+            "x": 9.16,
+            "y": 63.4,
+            "label": "TP9 · L2/R2",
+            "val": ""
+          },
+          {
+            "x": 6.92,
+            "y": 43.32,
+            "label": "TP10 · L1/R1",
+            "val": ""
+          },
+          {
+            "x": 22.91,
+            "y": 20.22,
+            "label": "TP11 · M+/-",
+            "val": ""
+          },
+          {
+            "x": 27.48,
+            "y": 7.18,
+            "label": "TP12 · M-/+",
+            "val": ""
+          }
+        ]
+      }
+    },
+    "BWL-020": {
+      "group": "ps5_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {
+        "1": [
+          {
+            "x": 89.79,
+            "y": 25.78,
+            "label": "TP1 · L1/R1",
+            "val": ""
+          },
+          {
+            "x": 78.02,
+            "y": 12.46,
+            "label": "TP2 · WP",
+            "val": ""
+          },
+          {
+            "x": 70.04,
+            "y": 9.15,
+            "label": "TP3 · 1.8VE",
+            "val": ""
+          },
+          {
+            "x": 49.96,
+            "y": 77.28,
+            "label": "TP4 · L2/R2",
+            "val": ""
+          },
+          {
+            "x": 49.48,
+            "y": 63.81,
+            "label": "TP5 · FDBK",
+            "val": ""
+          },
+          {
+            "x": 48.59,
+            "y": 20.31,
+            "label": "TP6 · 1.8V",
+            "val": ""
+          },
+          {
+            "x": 39.79,
+            "y": 16.97,
+            "label": "TP7 · SDA",
+            "val": ""
+          },
+          {
+            "x": 32.9,
+            "y": 16.66,
+            "label": "TP8 · SCL",
+            "val": ""
+          },
+          {
+            "x": 7.68,
+            "y": 45.03,
+            "label": "TP9 · GND",
+            "val": ""
+          },
+          {
+            "x": 24.1,
+            "y": 21.89,
+            "label": "TP10 · M+/-",
+            "val": ""
+          },
+          {
+            "x": 27.07,
+            "y": 7.93,
+            "label": "TP11 · M-/+",
+            "val": ""
+          }
+        ]
+      }
+    },
+    "LT-01": {
+      "group": "ps4_controllers",
+      "source": "ارفع صورتها بنفسك",
+      "pages": [],
+      "labels": [],
+      "pins": {}
+    }
+  }
+}

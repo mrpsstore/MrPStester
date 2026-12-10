@@ -1,0 +1,12 @@
+<svg width="512" height="512" style="display:block" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="gLogo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/>
+            </linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="#070b14"/>
+          <polygon points="50,12 86,25 50,38 14,25" fill="url(#gLogo)"/>
+          <path d="M 32 32 L 50 40 L 68 32 L 64 46 L 50 53 L 36 46 Z" fill="#1d4ed8"/>
+          <path d="M 25 52 C 35 48, 65 48, 75 52 C 84 56, 88 74, 83 84 C 79 90, 72 88, 66 80 L 60 72 L 40 72 L 34 80 C 28 88, 21 90, 17 84 C 12 74, 16 56, 25 52 Z" fill="#e2e8f0" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="38" cy="68" r="5" fill="#0f172a"/><circle cx="62" cy="68" r="5" fill="#0f172a"/>
+        </svg>
