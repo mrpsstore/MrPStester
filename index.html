@@ -3098,7 +3098,7 @@
     document.getElementById('coordsL').textContent = `X: ${lx.toFixed(2)} | Y: ${ly.toFixed(2)}`;
     document.getElementById('coordsR').textContent = `X: ${rx.toFixed(2)} | Y: ${ry.toFixed(2)}`;
 
-    if (hasLivePad) {
+    if (hasLivePad || demoModeActive) {
       trackRange(inputState.rangeL, lx, ly);
       trackRange(inputState.rangeR, rx, ry);
     }
@@ -3112,12 +3112,13 @@
 
     const prevFaultsSize = inputState.detectedFaults.size;
     const loopNow = performance.now();
-    if (hasLivePad) {
+    const hasStickInput = hasLivePad || demoModeActive;
+    if (hasStickInput) {
       updateStickTracker(trackL, lx, ly, loopNow);
       updateStickTracker(trackR, rx, ry, loopNow);
     }
-    applyDriftVerdict('lDriftBadge', trackL, 'انحراف الأنالوج الأيسر (Drift)');
-    applyDriftVerdict('rDriftBadge', trackR, 'انحراف الأنالوج الأيمن (Drift)');
+    applyDriftVerdict('lDriftBadge', trackL, 'انحراف الأنالوج الأيسر (Drift)', hasStickInput);
+    applyDriftVerdict('rDriftBadge', trackR, 'انحراف الأنالوج الأيمن (Drift)', hasStickInput);
     if (inputState.detectedFaults.size !== prevFaultsSize) renderAutoFaults();
 
     requestAnimationFrame(renderLoop);
@@ -3136,9 +3137,14 @@
     el.style.color = Number(value) <= 10 ? 'var(--emerald)' : 'var(--rose)';
   }
 
-  function applyDriftVerdict(id, tracker, faultText) {
+  function applyDriftVerdict(id, tracker, faultText, hasInput) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (!hasInput) {
+      el.className = 'badge badge-sky';
+      el.textContent = 'مفيش قراءة';
+      return;
+    }
     if (!tracker.atRest || tracker.radius === null) {
       el.className = 'badge badge-sky';
       el.textContent = 'بيتحرك';
