@@ -1414,6 +1414,7 @@
             <div class="stick-canvas-wrap"><canvas id="canvasL"></canvas></div>
             <div id="coordsL" style="font-family:monospace; font-size:12px; color:var(--sky); direction:ltr;">X: 0.00 | Y: 0.00</div>
             <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">خطأ الدائرية (Avg Error): <strong id="circL" style="color:#fff;">--%</strong></div>
+            <div id="rangeL" style="font-size:12px; color:var(--text-muted); margin-top:2px; direction:ltr; text-align:right;">المدى: X -- · Y --</div>
           </div>
 
           <div class="stick-panel">
@@ -1424,7 +1425,15 @@
             <div class="stick-canvas-wrap"><canvas id="canvasR"></canvas></div>
             <div id="coordsR" style="font-family:monospace; font-size:12px; color:var(--sky); direction:ltr;">X: 0.00 | Y: 0.00</div>
             <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">خطأ الدائرية (Avg Error): <strong id="circR" style="color:#fff;">--%</strong></div>
+            <div id="rangeR" style="font-size:12px; color:var(--text-muted); margin-top:2px; direction:ltr; text-align:right;">المدى: X -- · Y --</div>
           </div>
+        </div>
+
+        <!-- Drift threshold: measured only while the stick is at rest -->
+        <div class="drift-cfg" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 2px; font-size:12px; color:var(--text-muted);">
+          <span>حد الدرِفت (Deadzone):</span>
+          <input type="number" id="driftThreshold" min="0.02" max="0.30" step="0.01" value="0.08" inputmode="decimal" style="width:84px;" />
+          <span>القراءة عند السكون فقط (٣٠٠ مللي بدون حركة). الرقم اللي جنب الحالة هو نصف قطر الأنالوج وهو ساكن.</span>
         </div>
 
         <!-- Direct NVS Calibration Controls -->
@@ -2157,19 +2166,76 @@
     testedButtons: new Set(),
     sectorsL: new Array(36).fill(0),
     sectorsR: new Array(36).fill(0),
+    rangeL: { xMin: null, xMax: null, yMin: null, yMax: null },
+    rangeR: { xMin: null, xMax: null, yMin: null, yMax: null },
     detectedFaults: new Set()
   };
 
-  function calcCircularityError(sectors) {
-    let count = 0, sumErr = 0;
+  /* ==========================================================================
+     قياسات الأنالوج: دائرية صادقة + درِفت عند السكون بس
+     - الدائرية متظهرش رقم غير بعد لفّة كاملة ٣٦٠°، وبتقارن كل قطاع بأقصى
+       نصف قطر وصله نفس الأنالوج (شكل الاستدارة) مش بـ 1.0.
+     - الدرِفت بيتقاس والأنالوج ساكن (٣٠٠ مللي بدون حركة)، بمتوسط آخر
+       قراءات، والرقم اللي بيظهر جنب الحالة هو نصف قطر السكون.
+     ========================================================================== */
+  const DRIFT_DEFAULTS = { threshold: 0.08, restWindowMs: 300, restEps: 0.02, avgFrames: 8 };
+  const DRIFT = Object.assign({}, DRIFT_DEFAULTS);
+  try {
+    const savedThreshold = Number(MRPS.storage.get('mrps_drift_threshold_v1'));
+    if (isFinite(savedThreshold) && savedThreshold >= 0.02 && savedThreshold <= 0.30) DRIFT.threshold = savedThreshold;
+  } catch (e) {}
+
+  function makeStickTracker() { return { buf: [], radius: null, atRest: false, drift: false }; }
+  const trackL = makeStickTracker();
+  const trackR = makeStickTracker();
+
+  function resetTracker(t) { t.buf = []; t.radius = null; t.atRest = false; t.drift = false; }
+
+  function updateStickTracker(tracker, x, y, now) {
+    tracker.buf.push({ x: x, y: y, t: now });
+    while (tracker.buf.length && now - tracker.buf[0].t > DRIFT.restWindowMs + 120) tracker.buf.shift();
+    let spread = 0;
+    for (let i = 0; i < tracker.buf.length; i++) {
+      spread = Math.max(spread, Math.hypot(tracker.buf[i].x - x, tracker.buf[i].y - y));
+    }
+    const spanMs = tracker.buf.length ? now - tracker.buf[0].t : 0;
+    tracker.atRest = spanMs >= DRIFT.restWindowMs && spread <= DRIFT.restEps;
+    if (tracker.atRest) {
+      const radii = tracker.buf.slice(-DRIFT.avgFrames).map((p) => Math.hypot(p.x, p.y));
+      tracker.radius = radii.reduce((a, b) => a + b, 0) / radii.length;
+      tracker.drift = tracker.radius > DRIFT.threshold;
+    } else {
+      tracker.radius = null;
+      tracker.drift = false;
+    }
+    return tracker;
+  }
+
+  function calcStickMetrics(sectors) {
+    let covered = 0, maxR = 0, sumErr = 0;
     for (let i = 0; i < 36; i++) {
-      if (sectors[i] > 0.5) {
-        count++;
-        sumErr += Math.abs(sectors[i] - 1.0);
+      if (sectors[i] > 0.02) {
+        covered++;
+        if (sectors[i] > maxR) maxR = sectors[i];
       }
     }
-    if (count < 18) return null;
-    return ((sumErr / count) * 100).toFixed(1);
+    if (covered < 36 || maxR <= 0) return { error: null, coverage: covered, maxR: maxR };
+    for (let i = 0; i < 36; i++) sumErr += Math.abs(sectors[i] - maxR);
+    return { error: (sumErr / 36 / maxR) * 100, coverage: covered, maxR: maxR };
+  }
+
+  function trackRange(range, x, y) {
+    if (range.xMin === null || x < range.xMin) range.xMin = x;
+    if (range.xMax === null || x > range.xMax) range.xMax = x;
+    if (range.yMin === null || y < range.yMin) range.yMin = y;
+    if (range.yMax === null || y > range.yMax) range.yMax = y;
+  }
+
+  function resetRange(range) { range.xMin = range.xMax = range.yMin = range.yMax = null; }
+
+  function formatRange(range) {
+    if (range.xMin === null) return 'المدى: X -- · Y --';
+    return 'المدى: X ' + range.xMin.toFixed(2) + ' → ' + range.xMax.toFixed(2) + ' · Y ' + range.yMin.toFixed(2) + ' → ' + range.yMax.toFixed(2);
   }
 
   function ds4BoardModel(hwMinor) {
@@ -2843,12 +2909,36 @@
     inputState.detectedFaults.clear();
     inputState.sectorsL.fill(0);
     inputState.sectorsR.fill(0);
-    document.getElementById('circL').textContent = '--%';
-    document.getElementById('circR').textContent = '--%';
+    resetRange(inputState.rangeL);
+    resetRange(inputState.rangeR);
+    resetTracker(trackL);
+    resetTracker(trackR);
+    document.getElementById('circL').textContent = '--% · 0/36';
+    document.getElementById('circR').textContent = '--% · 0/36';
+    document.getElementById('circL').style.color = 'var(--text-muted)';
+    document.getElementById('circR').style.color = 'var(--text-muted)';
+    document.getElementById('rangeL').textContent = formatRange(inputState.rangeL);
+    document.getElementById('rangeR').textContent = formatRange(inputState.rangeR);
     document.querySelectorAll('.c-btn').forEach(el => el.classList.remove('tested', 'pressed'));
     document.querySelectorAll('.c-sym').forEach(el => el.classList.remove('tested'));
     updateTestedProgressUI();
     renderAutoFaults();
+  }
+
+  const driftThresholdInput = document.getElementById('driftThreshold');
+  if (driftThresholdInput) {
+    driftThresholdInput.value = DRIFT.threshold.toFixed(2);
+    driftThresholdInput.addEventListener('change', () => {
+      const value = Number(driftThresholdInput.value);
+      if (!isFinite(value) || value < 0.02 || value > 0.30) {
+        showToast('حد الدرِفت لازم يكون بين 0.02 و 0.30', 'warn');
+        driftThresholdInput.value = DRIFT.threshold.toFixed(2);
+        return;
+      }
+      DRIFT.threshold = value;
+      try { MRPS.storage.set('mrps_drift_threshold_v1', String(value)); } catch (e) {}
+      showToast('تم تحديث حد الدرِفت ✓', 'info');
+    });
   }
 
   document.getElementById('btnResetTest').addEventListener('click', () => {
@@ -2882,6 +2972,9 @@
 
     // Draw 36-sector circularity trail (like dualshock-tools)
     if (sectors) {
+      let sectorMax = 0;
+      for (let i = 0; i < 36; i++) { if (sectors[i] > sectorMax) sectorMax = sectors[i]; }
+      const refRadius = sectorMax > 0 ? sectorMax : 1;
       for (let i = 0; i < 36; i++) {
         if (sectors[i] > 0.25) {
           const a1 = (i * 10 * Math.PI) / 180;
@@ -2891,7 +2984,7 @@
           ctx.moveTo(cx, cy);
           ctx.arc(cx, cy, sr, a1, a2);
           ctx.closePath();
-          ctx.fillStyle = Math.abs(sectors[i] - 1) <= 0.12 ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.22)';
+          ctx.fillStyle = Math.abs(sectors[i] - refRadius) <= refRadius * 0.12 ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.22)';
           ctx.fill();
         }
       }
@@ -3005,35 +3098,62 @@
     document.getElementById('coordsL').textContent = `X: ${lx.toFixed(2)} | Y: ${ly.toFixed(2)}`;
     document.getElementById('coordsR').textContent = `X: ${rx.toFixed(2)} | Y: ${ry.toFixed(2)}`;
 
-    const errL = calcCircularityError(inputState.sectorsL);
-    const errR = calcCircularityError(inputState.sectorsR);
-    if (errL !== null) {
-      const elL = document.getElementById('circL');
-      elL.textContent = errL + '%';
-      elL.style.color = Number(errL) <= 10 ? 'var(--emerald)' : 'var(--rose)';
+    if (hasLivePad) {
+      trackRange(inputState.rangeL, lx, ly);
+      trackRange(inputState.rangeR, rx, ry);
     }
-    if (errR !== null) {
-      const elR = document.getElementById('circR');
-      elR.textContent = errR + '%';
-      elR.style.color = Number(errR) <= 10 ? 'var(--emerald)' : 'var(--rose)';
-    }
+    const rangeLEl = document.getElementById('rangeL');
+    const rangeREl = document.getElementById('rangeR');
+    if (rangeLEl) rangeLEl.textContent = formatRange(inputState.rangeL);
+    if (rangeREl) rangeREl.textContent = formatRange(inputState.rangeR);
+
+    setCircularityText('circL', calcStickMetrics(inputState.sectorsL));
+    setCircularityText('circR', calcStickMetrics(inputState.sectorsR));
 
     const prevFaultsSize = inputState.detectedFaults.size;
-    const lBadge = document.getElementById('lDriftBadge');
-    const rBadge = document.getElementById('rDriftBadge');
-    if (radL > 0.09 && radL < 0.32) {
-      lBadge.className = 'badge badge-rose'; lBadge.textContent = 'Drift';
-      inputState.detectedFaults.add('انحراف الأنالوج الأيسر (Drift)');
-    } else { lBadge.className = 'badge badge-emerald'; lBadge.textContent = 'سليم'; }
-
-    if (radR > 0.09 && radR < 0.32) {
-      rBadge.className = 'badge badge-rose'; rBadge.textContent = 'Drift';
-      inputState.detectedFaults.add('انحراف الأنالوج الأيمن (Drift)');
-    } else { rBadge.className = 'badge badge-emerald'; rBadge.textContent = 'سليم'; }
-
+    const loopNow = performance.now();
+    if (hasLivePad) {
+      updateStickTracker(trackL, lx, ly, loopNow);
+      updateStickTracker(trackR, rx, ry, loopNow);
+    }
+    applyDriftVerdict('lDriftBadge', trackL, 'انحراف الأنالوج الأيسر (Drift)');
+    applyDriftVerdict('rDriftBadge', trackR, 'انحراف الأنالوج الأيمن (Drift)');
     if (inputState.detectedFaults.size !== prevFaultsSize) renderAutoFaults();
 
     requestAnimationFrame(renderLoop);
+  }
+
+  function setCircularityText(id, metrics) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (metrics.error === null) {
+      el.textContent = '--% · ' + metrics.coverage + '/36';
+      el.style.color = 'var(--text-muted)';
+      return;
+    }
+    const value = metrics.error.toFixed(1);
+    el.textContent = value + '%';
+    el.style.color = Number(value) <= 10 ? 'var(--emerald)' : 'var(--rose)';
+  }
+
+  function applyDriftVerdict(id, tracker, faultText) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!tracker.atRest || tracker.radius === null) {
+      el.className = 'badge badge-sky';
+      el.textContent = 'بيتحرك';
+      return;
+    }
+    const radius = tracker.radius;
+    if (tracker.drift) {
+      el.className = 'badge badge-rose';
+      el.textContent = 'Drift · ' + radius.toFixed(2);
+      inputState.detectedFaults.add(faultText);
+    } else {
+      el.className = 'badge badge-emerald';
+      el.textContent = 'سليم · ' + radius.toFixed(2);
+      inputState.detectedFaults.delete(faultText);
+    }
   }
 
   /* ==========================================================================
