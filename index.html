@@ -1433,8 +1433,10 @@
         <div class="drift-cfg" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 2px; font-size:12px; color:var(--text-muted);">
           <span>حد الدرِفت (Deadzone):</span>
           <input type="number" id="driftThreshold" min="0.02" max="0.30" step="0.01" value="0.08" inputmode="decimal" style="width:84px;" />
-          <span>القراءة عند السكون فقط (٣٠٠ مللي بدون حركة). الرقم اللي جنب الحالة هو نصف قطر الأنالوج وهو ساكن.</span>
+          <button id="btnDriftSample" type="button" class="btn btn-primary btn-sm">📏 قياس السكون (سيب الدراع)</button>
         </div>
+        <div id="driftLive" style="font-size:12px; color:var(--text-muted); margin:2px 0 0;">الإزاحة الحالية: --</div>
+        <div id="driftSampleStatus" style="font-size:12px; color:var(--sky); margin:2px 0 0;">القياس بيتم والدراع مسيب: دوس «قياس السكون» واقرأ النتيجة. أي عطل درِفت في الشيت لازم ييجي من القياس ده.</div>
 
         <!-- Direct NVS Calibration Controls -->
         <div class="calib-box">
@@ -2178,37 +2180,104 @@
      - الدرِفت بيتقاس والأنالوج ساكن (٣٠٠ مللي بدون حركة)، بمتوسط آخر
        قراءات، والرقم اللي بيظهر جنب الحالة هو نصف قطر السكون.
      ========================================================================== */
-  const DRIFT_DEFAULTS = { threshold: 0.08, restWindowMs: 300, restEps: 0.02, avgFrames: 8 };
+  const DRIFT_DEFAULTS = { threshold: 0.08, countdownMs: 3000, sampleMs: 1500, moveEps: 0.04, verdictEps: 0.06 };
   const DRIFT = Object.assign({}, DRIFT_DEFAULTS);
   try {
     const savedThreshold = Number(MRPS.storage.get('mrps_drift_threshold_v1'));
     if (isFinite(savedThreshold) && savedThreshold >= 0.02 && savedThreshold <= 0.30) DRIFT.threshold = savedThreshold;
   } catch (e) {}
 
-  function makeStickTracker() { return { buf: [], radius: null, atRest: false, drift: false }; }
-  const trackL = makeStickTracker();
-  const trackR = makeStickTracker();
+  /* قراءة ساكن x/y متقدرش تفرق بين دراع مسيب ودراع متمسك بإيد ثابتة،
+     فعطل الدرِفت بيتسجل من «قياس السكون» بس: المستخدم بيسيب الدراع،
+     عدّاد تنازلي، وبعدها قراءة من غير أي لمس. أي إزاحة أثناء القياس تلغيه. */
+  const driftSample = { phase: 'idle', t0: 0, framesL: [], framesR: [], cxL: 0, cyL: 0, cxR: 0, cyR: 0, moved: false };
+  const driftResult = { L: null, R: null };
 
-  function resetTracker(t) { t.buf = []; t.radius = null; t.atRest = false; t.drift = false; }
+  function meanRadius(frames) {
+    if (!frames.length) return 0;
+    return frames.reduce((a, b) => a + b, 0) / frames.length;
+  }
 
-  function updateStickTracker(tracker, x, y, now) {
-    tracker.buf.push({ x: x, y: y, t: now });
-    while (tracker.buf.length && now - tracker.buf[0].t > DRIFT.restWindowMs + 120) tracker.buf.shift();
-    let spread = 0;
-    for (let i = 0; i < tracker.buf.length; i++) {
-      spread = Math.max(spread, Math.hypot(tracker.buf[i].x - x, tracker.buf[i].y - y));
+  function recordDriftFault(text, drift) {
+    if (drift) inputState.detectedFaults.add(text);
+    else inputState.detectedFaults.delete(text);
+  }
+
+  function resetDriftSample() {
+    driftSample.phase = 'idle';
+    driftSample.framesL = [];
+    driftSample.framesR = [];
+    driftSample.moved = false;
+    driftResult.L = null;
+    driftResult.R = null;
+  }
+
+  function updateDriftSample(now, lx, ly, rx, ry, hasInput) {
+    const statusEl = document.getElementById('driftSampleStatus');
+    if (driftSample.phase === 'idle') return;
+    if (!hasInput) {
+      resetDriftSample();
+      if (statusEl) statusEl.textContent = 'مفيش دراع موصول — القياس اتوقف.';
+      return;
     }
-    const spanMs = tracker.buf.length ? now - tracker.buf[0].t : 0;
-    tracker.atRest = spanMs >= DRIFT.restWindowMs && spread <= DRIFT.restEps;
-    if (tracker.atRest) {
-      const radii = tracker.buf.slice(-DRIFT.avgFrames).map((p) => Math.hypot(p.x, p.y));
-      tracker.radius = radii.reduce((a, b) => a + b, 0) / radii.length;
-      tracker.drift = tracker.radius > DRIFT.threshold;
-    } else {
-      tracker.radius = null;
-      tracker.drift = false;
+    const elapsed = now - driftSample.t0;
+    if (driftSample.phase === 'countdown') {
+      const left = Math.max(0, Math.ceil((DRIFT.countdownMs - elapsed) / 1000));
+      if (statusEl) statusEl.textContent = left > 0 ? 'سيب الدراع من غير ما تلمسه… ' + left : 'بيسجل…';
+      if (elapsed >= DRIFT.countdownMs) {
+        driftSample.phase = 'sampling';
+        driftSample.t0 = now;
+        driftSample.framesL = [];
+        driftSample.framesR = [];
+        driftSample.cxL = lx; driftSample.cyL = ly;
+        driftSample.cxR = rx; driftSample.cyR = ry;
+        driftSample.moved = false;
+      }
+      return;
     }
-    return tracker;
+    if (Math.hypot(lx - driftSample.cxL, ly - driftSample.cyL) > DRIFT.moveEps ||
+        Math.hypot(rx - driftSample.cxR, ry - driftSample.cyR) > DRIFT.moveEps) {
+      driftSample.moved = true;
+    }
+    driftSample.framesL.push(Math.hypot(lx, ly));
+    driftSample.framesR.push(Math.hypot(rx, ry));
+    if (elapsed >= DRIFT.sampleMs) finishDriftSample();
+  }
+
+  function finishDriftSample() {
+    const statusEl = document.getElementById('driftSampleStatus');
+    driftSample.phase = 'idle';
+    if (driftSample.moved) {
+      if (statusEl) statusEl.textContent = 'الأنالوج اتحرك أثناء القياس — سيب الدراع خالص ودوس الزرار تاني.';
+      showToast('القياس اتلغى: الأنالوج اتحرك', 'warn');
+      return;
+    }
+    const radiusL = meanRadius(driftSample.framesL);
+    const radiusR = meanRadius(driftSample.framesR);
+    driftResult.L = { radius: radiusL, drift: radiusL > DRIFT.threshold, cx: driftSample.cxL, cy: driftSample.cyL };
+    driftResult.R = { radius: radiusR, drift: radiusR > DRIFT.threshold, cx: driftSample.cxR, cy: driftSample.cyR };
+    recordDriftFault('انحراف الأنالوج الأيسر (Drift)', driftResult.L.drift);
+    recordDriftFault('انحراف الأنالوج الأيمن (Drift)', driftResult.R.drift);
+    renderAutoFaults();
+    if (statusEl) {
+      statusEl.textContent = 'قياس السكون: يسار ' + radiusL.toFixed(2) + ' (' + (driftResult.L.drift ? 'Drift' : 'سليم') + ')' +
+        ' · يمين ' + radiusR.toFixed(2) + ' (' + (driftResult.R.drift ? 'Drift' : 'سليم') + ')' +
+        ' · الحد ' + DRIFT.threshold.toFixed(2);
+    }
+    showToast('تم قياس السكون ✓', 'success');
+  }
+
+  function applyStickBadge(id, result, x, y, hasInput) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!hasInput) { el.className = 'badge badge-sky'; el.textContent = 'مفيش قراءة'; return; }
+    if (result && Math.hypot(x - result.cx, y - result.cy) <= DRIFT.verdictEps) {
+      el.className = result.drift ? 'badge badge-rose' : 'badge badge-emerald';
+      el.textContent = (result.drift ? 'Drift · ' : 'سليم · ') + result.radius.toFixed(2);
+      return;
+    }
+    el.className = 'badge badge-sky';
+    el.textContent = 'إزاحة ' + Math.hypot(x, y).toFixed(2);
   }
 
   function calcStickMetrics(sectors) {
@@ -2911,8 +2980,9 @@
     inputState.sectorsR.fill(0);
     resetRange(inputState.rangeL);
     resetRange(inputState.rangeR);
-    resetTracker(trackL);
-    resetTracker(trackR);
+    resetDriftSample();
+    const driftStatusEl = document.getElementById('driftSampleStatus');
+    if (driftStatusEl) driftStatusEl.textContent = 'لسه مفيش قياس سكون في الفحص ده — دوس «قياس السكون» والدراع مسيب.';
     document.getElementById('circL').textContent = '--% · 0/36';
     document.getElementById('circR').textContent = '--% · 0/36';
     document.getElementById('circL').style.color = 'var(--text-muted)';
@@ -2937,7 +3007,31 @@
       }
       DRIFT.threshold = value;
       try { MRPS.storage.set('mrps_drift_threshold_v1', String(value)); } catch (e) {}
+      driftResult.L = null;
+      driftResult.R = null;
+      recordDriftFault('انحراف الأنالوج الأيسر (Drift)', false);
+      recordDriftFault('انحراف الأنالوج الأيمن (Drift)', false);
+      renderAutoFaults();
+      const statusEl = document.getElementById('driftSampleStatus');
+      if (statusEl) statusEl.textContent = 'الحد اتغير — اعمل «قياس السكون» تاني عشان الحكم يبقى على الحد الجديد.';
       showToast('تم تحديث حد الدرِفت ✓', 'info');
+    });
+  }
+
+  const driftSampleBtn = document.getElementById('btnDriftSample');
+  if (driftSampleBtn) {
+    driftSampleBtn.addEventListener('click', () => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+      const hasInput = !!activeHidDevice || demoModeActive || !!(pads && pads[0]);
+      if (!hasInput) { showToast('وصّل الدراع أو فعّل وضع التجربة الأول', 'warn'); return; }
+      if (driftSample.phase !== 'idle') return;
+      driftSample.phase = 'countdown';
+      driftSample.t0 = performance.now();
+      driftSample.moved = false;
+      driftResult.L = null;
+      driftResult.R = null;
+      const statusEl = document.getElementById('driftSampleStatus');
+      if (statusEl) statusEl.textContent = 'سيب الدراع من غير ما تلمسه…';
     });
   }
 
@@ -3113,12 +3207,15 @@
     const prevFaultsSize = inputState.detectedFaults.size;
     const loopNow = performance.now();
     const hasStickInput = hasLivePad || demoModeActive;
-    if (hasStickInput) {
-      updateStickTracker(trackL, lx, ly, loopNow);
-      updateStickTracker(trackR, rx, ry, loopNow);
+    updateDriftSample(loopNow, lx, ly, rx, ry, hasStickInput);
+    applyStickBadge('lDriftBadge', driftResult.L, lx, ly, hasStickInput);
+    applyStickBadge('rDriftBadge', driftResult.R, rx, ry, hasStickInput);
+    const driftLiveEl = document.getElementById('driftLive');
+    if (driftLiveEl) {
+      driftLiveEl.textContent = hasStickInput
+        ? 'الإزاحة الحالية: يسار ' + radL.toFixed(2) + ' · يمين ' + radR.toFixed(2) + ' · الحد ' + DRIFT.threshold.toFixed(2)
+        : 'الإزاحة الحالية: -- · الحد ' + DRIFT.threshold.toFixed(2);
     }
-    applyDriftVerdict('lDriftBadge', trackL, 'انحراف الأنالوج الأيسر (Drift)', hasStickInput);
-    applyDriftVerdict('rDriftBadge', trackR, 'انحراف الأنالوج الأيمن (Drift)', hasStickInput);
     if (inputState.detectedFaults.size !== prevFaultsSize) renderAutoFaults();
 
     requestAnimationFrame(renderLoop);
@@ -3135,31 +3232,6 @@
     const value = metrics.error.toFixed(1);
     el.textContent = value + '%';
     el.style.color = Number(value) <= 10 ? 'var(--emerald)' : 'var(--rose)';
-  }
-
-  function applyDriftVerdict(id, tracker, faultText, hasInput) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (!hasInput) {
-      el.className = 'badge badge-sky';
-      el.textContent = 'مفيش قراءة';
-      return;
-    }
-    if (!tracker.atRest || tracker.radius === null) {
-      el.className = 'badge badge-sky';
-      el.textContent = 'بيتحرك';
-      return;
-    }
-    const radius = tracker.radius;
-    if (tracker.drift) {
-      el.className = 'badge badge-rose';
-      el.textContent = 'Drift · ' + radius.toFixed(2);
-      inputState.detectedFaults.add(faultText);
-    } else {
-      el.className = 'badge badge-emerald';
-      el.textContent = 'سليم · ' + radius.toFixed(2);
-      inputState.detectedFaults.delete(faultText);
-    }
   }
 
   /* ==========================================================================
